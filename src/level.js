@@ -1,7 +1,7 @@
 // Level generation, the rules every level must follow, and the loader that
-// switches to the Rust/WebAssembly generator once it exists (see RUST_TASK.md).
+// switches pathfinding (`distances`) to Rust/WebAssembly once it's built (see RUST_TASK.md).
 //
-// A level looks like this, whichever language made it:
+// A level looks like this:
 //   { cols, rows, start, walls: Uint8Array, cheese: number[], traps: number[] }
 // Cells are numbered row by row (index = row * cols + col), and walls[i] is a
 // bitmask of the sides of cell i that have a wall.
@@ -41,8 +41,16 @@ function neighbor(cols, rows, cell, d) {
   return nc < 0 || nr < 0 || nc >= cols || nr >= rows ? -1 : nr * cols + nc;
 }
 
+// The one function the Rust task replaces. It starts as the JS version below and
+// becomes the Rust one if pkg/maze_gen.js is built and passes the self-check.
+let distancesImpl = distancesJS;
+
 /** Steps from `from` to every cell (breadth-first). Cells in `blocked` are never entered. -1 = unreachable. */
 export function distances(level, from, blocked = null) {
+  return distancesImpl(level, from, blocked);
+}
+
+function distancesJS(level, from, blocked = null) {
   const { cols, rows, walls } = level;
   const dist = new Int32Array(cols * rows).fill(-1);
   const queue = [from];
@@ -180,95 +188,93 @@ export function validateLevel(level, params) {
   return errors;
 }
 
-function sameLevel(a, b) {
-  const eq = (x, y) => x.length === y.length && x.every((v, i) => v === y[i]);
-  return a.cols === b.cols && a.rows === b.rows && a.start === b.start &&
-    eq(a.walls, b.walls) && eq(a.cheese, b.cheese) && eq(a.traps, b.traps);
-}
-
-// Copies a level out of WebAssembly memory and frees the Rust-side struct.
-function readWasmLevel(lvl) {
-  try {
-    return {
-      cols: lvl.cols(),
-      rows: lvl.rows(),
-      start: lvl.start(),
-      walls: Uint8Array.from(lvl.walls()),
-      cheese: Array.from(lvl.cheese()),
-      traps: Array.from(lvl.traps()),
-    };
-  } finally {
-    lvl.free?.();
-  }
-}
-
-const JS_GENERATOR = { engine: 'js', generate: generateLevelJS, generateRaw: generateLevelJS };
-
 /**
- * Uses the Rust generator from pkg/maze_gen.js if it has been built and passes
- * a self-check; otherwise the JavaScript one. `prefer` = 'auto' | 'js'.
+ * Switches `distances` to the Rust version in pkg/maze_gen.js if it has been
+ * built and gives the same answers as the JavaScript one. Returns 'rust' or 'js'.
  */
-export async function loadGenerator(prefer = 'auto') {
-  if (prefer === 'js') return JS_GENERATOR;
+export async function loadRustDistances(prefer = 'auto') {
+  if (prefer === 'js') return 'js';
 
   let wasm;
   try {
     wasm = await import(new URL('../pkg/maze_gen.js', import.meta.url).href);
     await wasm.default();
   } catch {
-    console.info('[maze] No Rust generator built yet (pkg/maze_gen.js), so levels come from JavaScript. See RUST_TASK.md.');
-    return JS_GENERATOR;
+    console.info('[maze] No Rust distances() built yet (pkg/maze_gen.js), so pathfinding runs in JavaScript. See RUST_TASK.md.');
+    return 'js';
   }
-  if (typeof wasm.generate_level !== 'function') {
-    console.warn('[maze] pkg/maze_gen.js loaded but has no generate_level export. Using JavaScript.');
-    return JS_GENERATOR;
-  }
-
-  const generateRaw = (p) =>
-    readWasmLevel(wasm.generate_level(p.cols, p.rows, p.seed >>> 0, p.cheeseCount, p.trapCount, p.loops));
-
-  try {
-    const probe = { cols: 12, rows: 8, seed: 2024, cheeseCount: 3, trapCount: 6, loops: 7 };
-    const a = generateRaw(probe);
-    const errors = validateLevel(a, probe);
-    if (!sameLevel(a, generateRaw(probe))) errors.push('the same seed gave two different levels (must be deterministic)');
-    if (errors.length) {
-      console.warn('[maze] Rust generator failed its self-check, using JavaScript instead:\n - ' + errors.join('\n - '));
-      return JS_GENERATOR;
-    }
-  } catch (err) {
-    console.warn('[maze] Rust generator crashed during its self-check, using JavaScript instead:', err);
-    return JS_GENERATOR;
+  if (typeof wasm.distances !== 'function') {
+    console.warn('[maze] pkg/maze_gen.js loaded, but it has no `distances` function. Is it `pub` and marked #[wasm_bindgen]? Using JavaScript.');
+    return 'js';
   }
 
-  console.info('[maze] Using the Rust/WASM generator.');
-  return {
-    engine: 'rust',
-    generateRaw,
-    generate(p) {
-      try {
-        const level = generateRaw(p);
-        const errors = validateLevel(level, p);
-        if (!errors.length) return level;
-        console.warn(`[maze] Rust level (seed ${p.seed}) broke the rules, using a JavaScript level instead:\n - ` + errors.join('\n - '));
-      } catch (err) {
-        console.warn(`[maze] Rust generator crashed (seed ${p.seed}), using a JavaScript level instead:`, err);
-      }
-      return generateLevelJS(p);
-    },
-  };
+  const rust = (level, from, blocked = null) =>
+    wasm.distances(level.cols, level.rows, level.walls, from, Uint32Array.from(blocked ?? []));
+
+  const problem = checkAgainstJS(rust);
+  if (problem) {
+    console.warn(`[maze] Your Rust distances() ${problem}\nUsing the JavaScript version until that's fixed.`);
+    return 'js';
+  }
+  distancesImpl = rust;
+  console.info('[maze] Using the Rust/WASM distances().');
+  return 'rust';
 }
 
-/** Console helper: whiskerMaze.bench(500) times big levels in JS (and Rust, if loaded). */
-export function bench(generator, n = 300) {
-  const params = (seed) => ({ cols: 28, rows: 16, seed, cheeseCount: 9, trapCount: 30, loops: 31 });
+const preview = (arr) => (arr.length <= 16 ? [...arr].join(', ') : `${[...arr].slice(0, 12).join(', ')}, … ${arr.length} in all`);
+
+// Runs the Rust function on 64 mazes, tiny ones first, and compares every answer
+// with the JavaScript version. Returns a description of the first difference.
+function checkAgainstJS(rust) {
+  const rand = mulberry32(99);
+  const sizes = [[1, 1], [1, 5], [5, 1], [2, 2], [3, 3], [12, 8], [20, 12], [28, 16]];
+  for (const [cols, rows] of sizes) {
+    for (let seed = 1; seed <= 8; seed++) {
+      const total = cols * rows;
+      const level = generateLevelJS({ cols, rows, seed, cheeseCount: 0, trapCount: 0, loops: Math.round(total * 0.07) });
+      const from = Math.floor(rand() * total);
+      const blocked = new Set();
+      if (seed > 2) {
+        for (let i = 0; i < total * 0.15; i++) {
+          const cell = Math.floor(rand() * total);
+          if (cell !== from) blocked.add(cell);
+        }
+      }
+      const where = `on a ${cols}×${rows} maze (walls [${preview(level.walls)}]) from cell ${from}` +
+        (blocked.size ? ` with blocked [${preview([...blocked])}]` : ' with nothing blocked');
+
+      let got;
+      try {
+        got = rust(level, from, blocked);
+      } catch (err) {
+        return `crashed ${where}:\n${err}\n(A Rust panic shows up as "unreachable". Look for an index out of bounds, or a subtraction that went below zero.)`;
+      }
+      const want = distancesJS(level, from, blocked);
+      if (!got || got.length !== want.length) {
+        return `returned ${got?.length} values ${where}. Expected ${want.length}, one per cell.`;
+      }
+      for (let i = 0; i < want.length; i++) {
+        if (got[i] !== want[i]) {
+          const full = total <= 25 ? `\n  you returned: [${[...got].join(', ')}]\n  expected:     [${[...want].join(', ')}]` : '';
+          return `gave cell ${i} the value ${got[i]} ${where}. Expected ${want[i]}.${full}`;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/** Console helper: whiskerMaze.bench(5000) times distances() on a big maze in JS (and Rust, if loaded). */
+export function bench(n = 2000) {
+  const level = generateLevelJS({ cols: 28, rows: 16, seed: 1, cheeseCount: 9, trapCount: 30, loops: 31 });
+  const blocked = new Set(level.traps);
   const time = (fn) => {
     const t0 = performance.now();
-    for (let i = 1; i <= n; i++) fn(params(i));
+    for (let i = 0; i < n; i++) fn(level, 0, blocked);
     return +(performance.now() - t0).toFixed(1);
   };
-  const result = { levels: n, jsMs: time(generateLevelJS) };
-  if (generator.engine === 'rust') result.rustMs = time(generator.generateRaw);
+  const result = { calls: n, jsMs: time(distancesJS) };
+  if (distancesImpl !== distancesJS) result.rustMs = time(distancesImpl);
   console.table(result);
   return result;
 }
