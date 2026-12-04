@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Whisker Maze</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="hud">
+    <div class="brand">Whisker Maze</div>
+    <div class="stat"><span class="label">Level</span><span id="hud-level">1</span></div>
+    <div class="stat"><span class="label">Cheese</span><span id="hud-cheese" class="pips"></span></div>
+    <div class="stat"><span class="label">Snaps</span><span id="hud-snaps">0</span></div>
+    <div class="stat"><span class="label">Time</span><span id="hud-time">0:00</span></div>
+    <div class="spacer"></div>
+    <button id="hud-sound" class="chip" type="button" title="Toggle sound (M)">Sound on</button>
+    <span id="hud-engine" class="chip engine">engine: …</span>
+  </header>
+
+  <main id="stage">
+    <canvas id="game"></canvas>
+    <div id="overlay" class="overlay" hidden></div>
+  </main>
+
+  <footer class="hint">
+    <span><kbd>Esc</kbd> pause</span>
+    <span><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> or <kbd>WASD</kbd> also move</span>
+    <span><kbd>M</kbd> sound</span>
+    <span class="spacer"></span>
+    <span id="hud-seed"></span>
+  </footer>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

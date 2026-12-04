@@ -1,0 +1,153 @@
+:root {
+  --bg: #16110e;
+  --panel: #231b16;
+  --ink: #f3e9d7;
+  --muted: #a3927d;
+  --line: rgba(243, 233, 215, 0.1);
+  --cheese: #ffc93c;
+  --snap: #ef5b4f;
+  --rust: #e8a27c;
+  font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--ink);
+  overflow: hidden;
+  user-select: none;
+}
+
+/* ---- HUD ---- */
+.hud {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+}
+.brand { font-weight: 800; font-size: 17px; color: var(--cheese); margin-right: 6px; }
+.stat { display: flex; align-items: center; gap: 8px; }
+.stat .label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.stat > span:last-child { font-weight: 700; font-variant-numeric: tabular-nums; }
+.pips { display: inline-flex; align-items: center; gap: 4px; }
+.pip {
+  width: 11px; height: 11px;
+  border-radius: 3px 3px 3px 9px;
+  border: 1.5px solid rgba(255, 201, 60, 0.45);
+  transform: rotate(-45deg);
+}
+.pip.on { background: var(--cheese); border-color: var(--cheese); }
+.pips .count { margin-left: 6px; }
+.spacer { flex: 1; }
+
+.chip {
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 11px;
+  white-space: nowrap;
+}
+button.chip { cursor: pointer; }
+button.chip:hover { color: var(--ink); border-color: rgba(243, 233, 215, 0.25); }
+.engine.rust { color: var(--rust); border-color: rgba(232, 162, 124, 0.45); }
+
+/* ---- Stage ---- */
+#stage { position: relative; flex: 1; min-height: 0; }
+#stage.playing { cursor: none; }
+#game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(14, 10, 8, 0.6);
+  backdrop-filter: blur(2px);
+  cursor: pointer;
+}
+.overlay[hidden] { display: none; }
+
+.card {
+  width: min(460px, calc(100% - 40px));
+  padding: 28px 32px 24px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.5);
+  animation: rise 0.25s ease-out;
+}
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.eyebrow {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+.card h1 { margin: 0 0 10px; font-size: 38px; line-height: 1.05; color: var(--cheese); }
+.card h2 { margin: 0 0 10px; font-size: 26px; line-height: 1.15; }
+.card p { margin: 0 0 16px; color: #d6c8b3; line-height: 1.5; }
+.card ul { margin: 0 0 22px; padding-left: 18px; line-height: 1.55; color: #d6c8b3; }
+.card li + li { margin-top: 4px; }
+.card b { color: var(--ink); }
+.card .danger { color: var(--snap); }
+.cta {
+  display: inline-block;
+  background: var(--cheese);
+  color: #2b1d04;
+  font-weight: 800;
+  padding: 10px 20px;
+  border-radius: 999px;
+}
+.fine { margin: 14px 0 0 !important; font-size: 12px; color: var(--muted) !important; }
+
+.stats { display: flex; gap: 12px; margin: 4px 0 22px; }
+.stats div {
+  flex: 1;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.stats b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.stats span { color: var(--muted); font-size: 12px; }
+
+/* ---- Footer ---- */
+.hint {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 8px 20px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+kbd {
+  display: inline-block;
+  min-width: 18px;
+  margin-right: 2px;
+  padding: 1px 5px;
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+}
+#hud-seed { font-variant-numeric: tabular-nums; }

@@ -1,0 +1,6 @@
+.DS_Store
+.claude/
+
+# Rust/WASM build output
+pkg/
+target/
